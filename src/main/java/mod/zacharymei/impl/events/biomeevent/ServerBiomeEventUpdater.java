@@ -1,31 +1,50 @@
 package mod.zacharymei.impl.events.biomeevent;
 
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
+import mod.zacharymei.adapter.IVanillaServerPorts;
+import mod.zacharymei.adapter.biomeevent.IBiomeEventPorts;
 import mod.zacharymei.event.ServerLevelEvent;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 
 import java.awt.*;
+import java.util.Set;
 
-public class ServerBiomeEventUpdater implements ServerLevelEvent.ServerModTick {
+public class ServerBiomeEventUpdater implements IBiomeEventPorts.Updater {
 
-    public ServerBiomeEventUpdater() {
-        ServerLevelEvent.AFTER_ENTITY_MANAGER_TICK.register(this);
+    private final ServerBiomeEventManager manager;
+    private final IVanillaServerPorts.Server server;
+
+    public ServerBiomeEventUpdater(ServerBiomeEventManager manager, IVanillaServerPorts.Server server) {
+        this.manager = manager;
+        this.server = server;
     }
-
 
     @Override
-    public void tickLevel(ServerLevel level) {
-        ObjectOpenHashSet<BiomeEvent> timeoutBiomeEventsSet = ServerBiomeEventManager.tick(level.dimension());
-        timeoutBiomeEventsSet.forEach(e->{
-            sendUpdate(level, e, 0);
-        });
-        int duration = ServerBiomeEventManager.getDurations(level.dimension(), ModBiomeEvents.RainyDayEvent.getBiomeEvent()); // TEST
-        if(duration > 0 && duration%20 == 0) level.getPlayers(p->true).forEach(p->p.sendSystemMessage(Component.literal(String.valueOf(duration/20))));
+    public void tickServer() {
+        long serverTime = server.getGameTime();
+        Set<BiomeEventInstance> timeout_instances = manager.getTimeoutInstances(serverTime);
+        if (!timeout_instances.isEmpty()){
+            timeoutBiomeEventActive(timeout_instances);
+        }
+    }
+
+    private void timeoutBiomeEventActive(Set<BiomeEventInstance> timeout_instances){
+
+        for (BiomeEventInstance instance : timeout_instances){
+            instance.getBiomeEvent().removeActive(instance);
+        }
 
     }
 
-    public static void sendUpdate(ServerLevel level, BiomeEvent biomeEvent, int message){
-        level.getPlayers(p->true).forEach(p->p.sendSystemMessage(Component.literal(biomeEvent.getName() + (message == 0 ? " end ": " start"))));
-    }
+
+//    public void sendUpdate(ServerLevel level, BiomeEvent biomeEvent, int message){
+//        level.getPlayers(p->true).forEach(p->p.sendSystemMessage(Component.literal(biomeEvent.getName() + (message == 0 ? " end ": " start"))));
+//    }
+
+
+
+
 }

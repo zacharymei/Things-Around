@@ -3,6 +3,7 @@ package mod.zacharymei.command;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
+import mod.zacharymei.impl.events.biomeevent.BiomeEvent;
 import mod.zacharymei.impl.events.biomeevent.ModBiomeEvents;
 import mod.zacharymei.impl.events.biomeevent.ServerBiomeEventManager;
 import net.minecraft.commands.arguments.IdentifierArgument;
@@ -37,7 +38,10 @@ public class BiomeEventCommand {
 
         //context.getArgument("identifier", Identifier.class);
         ServerLevel level = context.getSource().getLevel();
-        ServerBiomeEventManager.start(level.dimension(), ModBiomeEvents.RainyDayEvent.getBiomeEvent());
+        ModBiomeEvents.getBiomeEvent(StringArgumentType.getString(context, "identifier")).ifPresent(biomeEvent -> {
+            ServerBiomeEventManager.getManager().startDefault(biomeEvent);
+        });
+        //ServerBiomeEventManager.start(level.dimension(), ModBiomeEvents.RainyDayEvent.getBiomeEvent());
 
 
         return 0;

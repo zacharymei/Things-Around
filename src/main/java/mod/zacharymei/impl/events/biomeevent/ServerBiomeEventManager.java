@@ -1,82 +1,128 @@
 package mod.zacharymei.impl.events.biomeevent;
 
-import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
-import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
+import it.unimi.dsi.fastutil.objects.*;
+import mod.zacharymei.adapter.IVanillaServerPorts;
+import mod.zacharymei.adapter.ModResourceKey;
+import mod.zacharymei.adapter.biomeevent.IBiomeEventPorts;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
 
-import java.util.Map;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
 
 public class ServerBiomeEventManager {
 
-    public static final ServerBiomeEventUpdater updater = new ServerBiomeEventUpdater();
-    public static final ServerBiomeEventData data = new ServerBiomeEventData();
+    public final ServerBiomeEventUpdater updater;
 
-    private static final Map<ResourceKey<Level>, ObjectOpenHashSet<BiomeEventInstance>> levelsBiomeEvents = new Object2ObjectOpenHashMap<>();
+    private final IVanillaServerPorts.Server server;
+    private final IBiomeEventPorts.ServerBiomeEventsData data;
 
-    public static void init(){
+    private static ServerBiomeEventManager manager;
 
+    private ServerBiomeEventManager(IVanillaServerPorts.Server server,  IBiomeEventPorts.ServerBiomeEventsData data) {
+        this.server = server;
+        this.data = data;
+        this.updater = new ServerBiomeEventUpdater(this, server);
     }
 
-    public static void start(ResourceKey<Level> level, BiomeEvent biomeEvent){
-        start(level, biomeEvent, BiomeEvent.DEFAULT_DURATION);
+    public static ServerBiomeEventManager getManager(){
+        return manager;
     }
 
-    public static void start(ResourceKey<Level> level, BiomeEvent biomeEvent, int durations) {
-        if (levelsBiomeEvents.containsKey(level) && levelsBiomeEvents.get(level).stream().anyMatch(i->i.getBiomeEvent()==biomeEvent)) return;
-
-        BiomeEventInstance biomeEventInstance = biomeEvent.getOrCreateInstance();
-        biomeEventInstance.setDurations(durations);
-        register(level, biomeEventInstance);
+    public static ServerBiomeEventManager init(IVanillaServerPorts.Server server,  IBiomeEventPorts.ServerBiomeEventsData data){
+        return manager = new ServerBiomeEventManager(server,data);
     }
 
-    public static void end(ResourceKey<Level> level, BiomeEvent biomeEvent){
-        ObjectOpenHashSet<BiomeEventInstance> biomeEventsSet = levelsBiomeEvents.get(level);
-        if(biomeEventsSet == null || biomeEventsSet.isEmpty()) return;
-        biomeEventsSet.removeIf(i->i.isBiomeEvent(biomeEvent));
+    public static void clean(){
+        manager = null;
     }
 
-    private static void register(ResourceKey<Level> level, BiomeEventInstance biomeEventInstance){
-        if (biomeEventInstance.getDurations() <= 0) return;
-        ObjectOpenHashSet<BiomeEventInstance> biomeEventsSet = levelsBiomeEvents.getOrDefault(level, new ObjectOpenHashSet<>());
-        biomeEventsSet.add(biomeEventInstance);
-        levelsBiomeEvents.put(level, biomeEventsSet);
+    private Optional<BiomeEventInstance> initEventDuration(BiomeEvent biomeEvent, Set<ModResourceKey.Level> levels, Set<ModResourceKey.Biome> biomes, int durations)
+    {
+        if(levels == null || biomes == null || durations <= 0) return Optional.empty();
+        BiomeEventInstance biomeEventInstance = new BiomeEventInstance(biomeEvent).setLevels(levels).setBiomes(biomes);
+        long endTime = server.getGameTime() + server.millisecondToTick(durations);
+        biomeEventInstance.setEndTime(endTime);
+
+        return Optional.of(biomeEventInstance);
     }
 
-    protected static void clean(){
-        // TODO throw exceptions for levels not being saved
-        levelsBiomeEvents.clear();
+    private Optional<BiomeEventInstance> initEventEndTime(BiomeEvent biomeEvent, Set<ModResourceKey.Level> levels, Set<ModResourceKey.Biome> biomes, long endTime)
+    {
+        if(levels == null || biomes == null || endTime <= 0) return Optional.empty();
+        BiomeEventInstance biomeEventInstance = new BiomeEventInstance(biomeEvent).setLevels(levels).setBiomes(biomes).setEndTime(endTime);
+        return Optional.of(biomeEventInstance);
     }
 
-    public static ObjectOpenHashSet<BiomeEvent> tick(ResourceKey<Level> level){
-        if(!levelsBiomeEvents.containsKey(level)) return new ObjectOpenHashSet<>();
-        ObjectOpenHashSet<BiomeEventInstance> biomeEventsSet = levelsBiomeEvents.getOrDefault(level, new ObjectOpenHashSet<>());
-        ObjectOpenHashSet<BiomeEvent> timeoutEventsSet = biomeEventsSet.stream()
-                .filter(i->i.getDurations() <= 1)
-                .map(BiomeEventInstance::getBiomeEvent)
-                .collect(ObjectOpenHashSet::new, ObjectOpenHashSet::add, ObjectOpenHashSet::addAll);
-        biomeEventsSet.removeIf(i->i.getDurations() <= 1);
-        biomeEventsSet.forEach(BiomeEventInstance::tick);
-        timeoutEventsSet.forEach(e->{
-            boardcast(level, e, 0);
-            e.endInstance();
+    public void startDefault(BiomeEvent biomeEvent){
+       start(biomeEvent, Set.of(), Set.of(), biomeEvent.DEFAULT_DURATION);
+    }
+
+    public void start(BiomeEvent biomeEvent, Set<ModResourceKey.Level> levels, Set<ModResourceKey.Biome> biomes, int durations){
+
+        if (!biomeEvent.LEVELS_ALLOWED.isEmpty()) levels.removeIf(Predicate.not(biomeEvent.LEVELS_ALLOWED::contains));
+        if (!biomeEvent.BIOMES_ALLOWED.isEmpty()) biomes.removeIf(Predicate.not(biomeEvent.BIOMES_ALLOWED::contains));
+
+        Optional<BiomeEventInstance> instance = initEventDuration(biomeEvent, levels, biomes, durations);
+        instance.ifPresent(data::add);
+        instance.ifPresent(ins->{
+            ins.getBiomeEvent().addActive(ins);
         });
-        return timeoutEventsSet;
     }
 
-    private static void boardcast(ResourceKey<Level> level, BiomeEvent biomeEvent, int message){
+    public void endInstance(BiomeEventInstance instance){
+
+        if (instance == null) return;
+
+        data.remove(instance);
+        instance.getBiomeEvent().removeActive(instance);
+
+        // TODO Broadcast
+    }
+
+    protected IBiomeEventPorts.ServerBiomeEventsData getData(){
+        return data;
+    }
+
+    public Set<BiomeEventInstance> getServerActiveInstances(){
+        return data.getData();
+    }
+
+
+    public Set<BiomeEventInstance> getTimeoutInstances(long serverTime){
+        Set<BiomeEventInstance> serverBiomeEvents = data.getData();
+        Set<BiomeEventInstance> timeoutInstances = new ObjectOpenHashSet<>();
+        Set<BiomeEventInstance> removedInstances = new ObjectOpenHashSet<>();
+        for (BiomeEventInstance instance : serverBiomeEvents){
+            if(instance.getEndTime() <= serverTime){
+                timeoutInstances.add(instance);
+            }
+        }
+
+        for(BiomeEventInstance instance : timeoutInstances){
+            if(data.remove(instance)){
+                removedInstances.add(instance);
+            };
+        }
+
+        return removedInstances;
+    }
+
+    public void reformActiveStates(){
+        for(BiomeEventInstance instance : data.getData()){
+            instance.getBiomeEvent().addActive(instance);
+        }
+    }
+
+
+    private static void broadcast(BiomeEvent biomeEvent, int message){
 
     }
 
-    public static int getDurations(ResourceKey<Level> level, BiomeEvent biomeEvent){
-        return levelsBiomeEvents.getOrDefault(level, new ObjectOpenHashSet<>()).stream()
-                .filter(i->i.getBiomeEvent()==biomeEvent)
-                .mapToInt(BiomeEventInstance::getDurations)
-                .sum();
-    }
 
-    public static ObjectOpenHashSet<BiomeEventInstance> getActiveBiomeEvents(ResourceKey<Level> level){
-        return levelsBiomeEvents.getOrDefault(level, new ObjectOpenHashSet<>());
-    }
+
 
 }
