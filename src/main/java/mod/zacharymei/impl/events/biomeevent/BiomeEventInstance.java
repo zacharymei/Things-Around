@@ -1,17 +1,11 @@
 package mod.zacharymei.impl.events.biomeevent;
 
-import com.mojang.serialization.Codec;
-import com.mojang.serialization.DataResult;
-import com.mojang.serialization.codecs.RecordCodecBuilder;
 import it.unimi.dsi.fastutil.objects.Object2ReferenceOpenHashMap;
-import it.unimi.dsi.fastutil.objects.ObjectOpenHashBigSet;
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
-import mod.zacharymei.adapter.ModResourceKey;
-import net.minecraft.resources.Identifier;
+import mod.zacharymei.port.ModResourceKey;
 
-import java.util.Arrays;
-import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 public class BiomeEventInstance{
@@ -22,8 +16,7 @@ public class BiomeEventInstance{
 
     private final BiomeEvent biomeEvent;
 
-    private final Set<ModResourceKey.Level> levels = new ObjectOpenHashSet<>();
-    private final Set<ModResourceKey.Biome> biomes = new ObjectOpenHashSet<>();;
+    private final Map<ModResourceKey.Level, Set<ModResourceKey.Biome>> levelBiomes = new Object2ReferenceOpenHashMap<>();
 
     private long endTime;
 
@@ -33,35 +26,32 @@ public class BiomeEventInstance{
         this.biomeEvent = biomeEvent;
     }
 
-    public static BiomeEventInstance reform(BiomeEvent biomeEvent, Set<ModResourceKey.Level> levels, Set<ModResourceKey.Biome> biomes, long endTime){
-        return new BiomeEventInstance(biomeEvent)
-                .setLevels(levels)
-                .setBiomes(biomes)
-                .setEndTime(endTime);
+    public static BiomeEventInstance reform(BiomeEvent biomeEvent, Map<ModResourceKey.Level, Set<ModResourceKey.Biome>> levelBiomes, long endTime){
+        BiomeEventInstance instance = new BiomeEventInstance(biomeEvent);
+        levelBiomes.forEach(instance::setLevelBiomes);
+        return instance.setEndTime(endTime);
     }
 
-
-
-
-    public BiomeEventInstance setLevels(Set<ModResourceKey.Level> list_levels){
-        levels.addAll(list_levels);
+    public BiomeEventInstance setLevelBiomes(ModResourceKey.Level level, Set<ModResourceKey.Biome> biomes){
+        this.levelBiomes.compute(level, (k, v) -> {
+            if (v == null) {
+                v = new ObjectOpenHashSet<>();
+            }
+            v.addAll(biomes);
+            return v;
+        });
         return this;
     }
 
-    public BiomeEventInstance setBiomes(Set<ModResourceKey.Biome> list_biomes){
-        biomes.addAll(list_biomes);
-        return this;
-    }
 
     public BiomeEventInstance setEndTime(long endTime){
         this.endTime = endTime;
         return this;
     }
 
-
-    public Set<ModResourceKey.Biome> getBiomes() {return biomes;}
-
-    public Set<ModResourceKey.Level> getLevels() {return levels;}
+    public Map<ModResourceKey.Level, Set<ModResourceKey.Biome>> getLevelBiomes(){
+        return this.levelBiomes;
+    }
 
     public long getEndTime() {
         return endTime;
@@ -75,6 +65,16 @@ public class BiomeEventInstance{
         return this.biomeEvent == biomeEvent;
     }
 
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (o == null || getClass() != o.getClass()) return false;
+        BiomeEventInstance that = (BiomeEventInstance) o;
+        return endTime == that.endTime && Objects.equals(biomeEvent, that.biomeEvent);
+    }
 
-
+    @Override
+    public int hashCode() {
+        return this.biomeEvent.hashCode();
+    }
 }

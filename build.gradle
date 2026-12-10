@@ -40,7 +40,11 @@ dependencies {
 
 	// Fabric API. This is technically optional, but you probably want it anyway.
 	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
-	
+
+	// AutoService: generates META-INF/services entries for ServiceLoader at compile time
+	compileOnly "com.google.auto.service:auto-service-annotations:${project.auto_service_version}"
+	annotationProcessor "com.google.auto.service:auto-service:${project.auto_service_version}"
+
 }
 
 processResources {

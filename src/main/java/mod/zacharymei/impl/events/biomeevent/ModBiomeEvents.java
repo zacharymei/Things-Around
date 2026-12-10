@@ -2,7 +2,10 @@ package mod.zacharymei.impl.events.biomeevent;
 
 import mod.zacharymei.impl.events.biomeevent.modevents.RainyDayEvent;
 
+import java.util.Arrays;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 public enum ModBiomeEvents {
@@ -30,6 +33,10 @@ public enum ModBiomeEvents {
         }
 
         return Optional.empty();
+    }
+
+    public static Set<BiomeEvent> getAllBiomeEvents(){
+        return Arrays.stream(values()).distinct().map(ModBiomeEvents::getBiomeEvent).collect(Collectors.toSet());
     }
 
     public static ModBiomeEvents getEnum(BiomeEvent biomeEvent){

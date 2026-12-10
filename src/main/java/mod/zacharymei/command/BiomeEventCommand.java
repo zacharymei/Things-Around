@@ -6,6 +6,8 @@ import com.mojang.brigadier.context.CommandContext;
 import mod.zacharymei.impl.events.biomeevent.BiomeEvent;
 import mod.zacharymei.impl.events.biomeevent.ModBiomeEvents;
 import mod.zacharymei.impl.events.biomeevent.ServerBiomeEventManager;
+import mod.zacharymei.lifecycle.StageStateException;
+import mod.zacharymei.lifecycle.biomeevent.StageBiomeEvent;
 import net.minecraft.commands.arguments.IdentifierArgument;
 import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
@@ -39,7 +41,11 @@ public class BiomeEventCommand {
         //context.getArgument("identifier", Identifier.class);
         ServerLevel level = context.getSource().getLevel();
         ModBiomeEvents.getBiomeEvent(StringArgumentType.getString(context, "identifier")).ifPresent(biomeEvent -> {
-            ServerBiomeEventManager.getManager().startDefault(biomeEvent);
+            try {
+                StageBiomeEvent.getManager().startDefault(biomeEvent);
+            }catch (StageStateException _) {}
+
+
         });
         //ServerBiomeEventManager.start(level.dimension(), ModBiomeEvents.RainyDayEvent.getBiomeEvent());
 

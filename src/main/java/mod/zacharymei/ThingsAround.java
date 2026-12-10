@@ -5,6 +5,7 @@ import mod.zacharymei.base.component.ModComponents;
 import mod.zacharymei.base.item.ModItems;
 import mod.zacharymei.command.ModCommands;
 import mod.zacharymei.event.ModEvents;
+import mod.zacharymei.lifecycle.ModLifeCycle;
 import mod.zacharymei.lifecycle.biomeevent.BiomeEventLifecycle;
 import net.fabricmc.api.ModInitializer;
 
@@ -27,6 +28,8 @@ public class ThingsAround implements ModInitializer {
 		// However, some things (like resources) may still be uninitialized.
 		// Proceed with mild caution.
 
+		ModLifeCycle.initModListeners();
+
 		ModItems.initialize();
 		ModBlocks.initialize();
 		ModCommands.initialize();
@@ -35,6 +38,7 @@ public class ThingsAround implements ModInitializer {
 
 		ItemComponentTooltipProviderRegistry.addAfter(DataComponents.ENCHANTMENTS, ModComponents.ENCHANTS_DURATION);
 		ItemComponentTooltipProviderRegistry.addAfter(DataComponents.ENCHANTMENTS, ModComponents.ENCHANTMENTS_DURATIONS);
+
 
 		BiomeEventLifecycle.init();
 

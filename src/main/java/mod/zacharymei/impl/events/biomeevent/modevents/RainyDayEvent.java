@@ -3,11 +3,13 @@ package mod.zacharymei.impl.events.biomeevent.modevents;
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import it.unimi.dsi.fastutil.objects.ObjectSets;
 import mod.zacharymei.ThingsAround;
-import mod.zacharymei.adapter.ModResourceKey;
+import mod.zacharymei.impl.events.biomeevent.BiomeEventUtil;
+import mod.zacharymei.port.ModResourceKey;
 import mod.zacharymei.event.AbstractFurnaceBlockEntityEvent;
 import mod.zacharymei.event.CropBlockEvent;
 import mod.zacharymei.impl.events.biomeevent.BiomeEvent;
 import mod.zacharymei.mixin.AbstractFurnaceBlockEntityAccessor;
+import mod.zacharymei.port.bridge.LevelRelated;
 import mod.zacharymei.util.BlocksHelper;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -18,17 +20,13 @@ import net.minecraft.world.level.block.state.BlockState;
 
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
 
 public class RainyDayEvent extends BiomeEvent implements AbstractFurnaceBlockEntityEvent.LitDecrement, CropBlockEvent.ModifyGrowthSpeed {
 
-    public final Set<ModResourceKey.Level>  LEVELS_ALLOWED = ObjectSets.unmodifiable(new ObjectOpenHashSet<>(
-            Set.of(new ModResourceKey.Level("minecraft", "overworld"))
-    ));
 
-
-
-    public static int burnIncreaseAmount = 1;
-    public static final float growth_multiplier = 1.5f;
+    public static int burnIncreaseAmount = 1; // 1
+    public static final float growth_multiplier = 1.5f; // 1.5
 
 
     public RainyDayEvent() {
@@ -42,19 +40,26 @@ public class RainyDayEvent extends BiomeEvent implements AbstractFurnaceBlockEnt
         CropBlockEvent.MODIFY_GROWTH_SPEED.register(this);
     }
 
+    @Override
+    public boolean isLevelAllowed(ModResourceKey.Level level) {
+        return false;
+    }
 
+    @Override
+    public boolean isBiomeAllowed(ModResourceKey.Biome biome) {
+        return false;
+    }
 
     @Override
     public void onLitDecrement(ServerLevel level, BlockPos pos, BlockState state, AbstractFurnaceBlockEntity blockEntity) {
 
 
-
-        Optional<ModResourceKey.Level> levelKey = ModResourceKey.Level.of(level);
+        ModResourceKey.Level levelKey = ModResourceKey.Level.of(level);
         Optional<ModResourceKey.Biome> biomeKey = ModResourceKey.Biome.of(level.getBiome(pos));
 
-        if (levelKey.isEmpty() || biomeKey.isEmpty()) return;
+        if (biomeKey.isEmpty()) return;
 
-        if (!isActive(levelKey.get(), biomeKey.get())) return;
+        if (!BiomeEventUtil.isActiveBiomeEvent(this, levelKey, biomeKey.get())) return;
 
         if (!BlocksHelper.isUnderRain(level, pos)) return;
 
@@ -68,12 +73,12 @@ public class RainyDayEvent extends BiomeEvent implements AbstractFurnaceBlockEnt
         if(!(level instanceof ServerLevel serverLevel)) return original;
         if (!BlocksHelper.isUnderRain(serverLevel, pos)) return original;
 
-        Optional<ModResourceKey.Level> levelKey = ModResourceKey.Level.of(serverLevel);
+        ModResourceKey.Level levelKey = ModResourceKey.Level.of(serverLevel);
         Optional<ModResourceKey.Biome> biomeKey = ModResourceKey.Biome.of(serverLevel.getBiome(pos));
 
-        if (levelKey.isEmpty() || biomeKey.isEmpty()) return original;
+        if(biomeKey.isEmpty()) return original;
 
-        if (!isActive(levelKey.get(), biomeKey.get())) return original;
+        if (!BiomeEventUtil.isActiveBiomeEvent(this, levelKey, biomeKey.get())) return original;
 
         return original * growth_multiplier;
     }

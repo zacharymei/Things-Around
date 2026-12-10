@@ -1,90 +1,86 @@
 package mod.zacharymei.impl.events.biomeevent;
 
 import it.unimi.dsi.fastutil.objects.*;
-import mod.zacharymei.adapter.IVanillaServerPorts;
-import mod.zacharymei.adapter.ModResourceKey;
-import mod.zacharymei.adapter.biomeevent.IBiomeEventPorts;
-import net.minecraft.resources.ResourceKey;
-import net.minecraft.world.level.Level;
+import mod.zacharymei.lifecycle.StageStateException;
+import mod.zacharymei.lifecycle.biomeevent.StageBiomeEvent;
+import mod.zacharymei.port.VanillaPorts;
+import mod.zacharymei.port.ModResourceKey;
+import mod.zacharymei.port.biomeevent.IBiomeEventPorts;
 
-import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 public class ServerBiomeEventManager {
 
-    public final ServerBiomeEventUpdater updater;
 
-    private final IVanillaServerPorts.Server server;
+
+    private final VanillaPorts.Server serverPort;
     private final IBiomeEventPorts.ServerBiomeEventsData data;
 
-    private static ServerBiomeEventManager manager;
 
-    private ServerBiomeEventManager(IVanillaServerPorts.Server server,  IBiomeEventPorts.ServerBiomeEventsData data) {
-        this.server = server;
+    private ServerBiomeEventManager(VanillaPorts.Server serverPort, IBiomeEventPorts.ServerBiomeEventsData data) {
+        this.serverPort = serverPort;
         this.data = data;
-        this.updater = new ServerBiomeEventUpdater(this, server);
     }
 
-    public static ServerBiomeEventManager getManager(){
-        return manager;
+
+    public static ServerBiomeEventManager init(VanillaPorts.Server server, IBiomeEventPorts.ServerBiomeEventsData data){
+        return new ServerBiomeEventManager(server,data);
     }
 
-    public static ServerBiomeEventManager init(IVanillaServerPorts.Server server,  IBiomeEventPorts.ServerBiomeEventsData data){
-        return manager = new ServerBiomeEventManager(server,data);
+    public VanillaPorts.Server getServerPort() {
+        return serverPort;
     }
 
-    public static void clean(){
-        manager = null;
-    }
-
-    private Optional<BiomeEventInstance> initEventDuration(BiomeEvent biomeEvent, Set<ModResourceKey.Level> levels, Set<ModResourceKey.Biome> biomes, int durations)
+    private BiomeEventInstance initEventDuration(BiomeEvent biomeEvent, Map<ModResourceKey.Level, Set<ModResourceKey.Biome>> levelBiomes, int durations) throws InvalidCreateException
     {
-        if(levels == null || biomes == null || durations <= 0) return Optional.empty();
-        BiomeEventInstance biomeEventInstance = new BiomeEventInstance(biomeEvent).setLevels(levels).setBiomes(biomes);
-        long endTime = server.getGameTime() + server.millisecondToTick(durations);
+        if(biomeEvent == null || levelBiomes == null || durations <= 0) throw new InvalidCreateException("Invalid biome event");
+
+        long endTime = serverPort.getGameTime() + serverPort.millisecondToTick(durations);
+
+        return initEventEndTime(biomeEvent, levelBiomes, endTime);
+    }
+
+    private BiomeEventInstance initEventEndTime(BiomeEvent biomeEvent, Map<ModResourceKey.Level, Set<ModResourceKey.Biome>> levelBiomes, long endTime) throws InvalidCreateException
+    {
+        if(biomeEvent == null || levelBiomes == null || endTime <= 0) throw new InvalidCreateException("Invalid biome event");
+
+        BiomeEventInstance biomeEventInstance = new BiomeEventInstance(biomeEvent);
+        levelBiomes.forEach(biomeEventInstance::setLevelBiomes);
         biomeEventInstance.setEndTime(endTime);
-
-        return Optional.of(biomeEventInstance);
-    }
-
-    private Optional<BiomeEventInstance> initEventEndTime(BiomeEvent biomeEvent, Set<ModResourceKey.Level> levels, Set<ModResourceKey.Biome> biomes, long endTime)
-    {
-        if(levels == null || biomes == null || endTime <= 0) return Optional.empty();
-        BiomeEventInstance biomeEventInstance = new BiomeEventInstance(biomeEvent).setLevels(levels).setBiomes(biomes).setEndTime(endTime);
-        return Optional.of(biomeEventInstance);
+        return biomeEventInstance;
     }
 
     public void startDefault(BiomeEvent biomeEvent){
-       start(biomeEvent, Set.of(), Set.of(), biomeEvent.DEFAULT_DURATION);
+       start(biomeEvent, Map.of(), biomeEvent.DEFAULT_DURATION);
     }
 
-    public void start(BiomeEvent biomeEvent, Set<ModResourceKey.Level> levels, Set<ModResourceKey.Biome> biomes, int durations){
+    public void start(BiomeEvent biomeEvent, Map<ModResourceKey.Level, Set<ModResourceKey.Biome>> levelBiomes, int durations){
 
-        if (!biomeEvent.LEVELS_ALLOWED.isEmpty()) levels.removeIf(Predicate.not(biomeEvent.LEVELS_ALLOWED::contains));
-        if (!biomeEvent.BIOMES_ALLOWED.isEmpty()) biomes.removeIf(Predicate.not(biomeEvent.BIOMES_ALLOWED::contains));
+        try {
+            Set<ModResourceKey.Level> levelsAllowed = StageBiomeEvent.getRule().getLevelsAllowed(biomeEvent);
+            Set<ModResourceKey.Biome> biomesAllowed = StageBiomeEvent.getRule().getBiomesAllowed(biomeEvent);
+            levelBiomes.keySet().removeIf(level -> !levelsAllowed.contains(level));
+            levelBiomes.values().forEach(biomes -> biomes.removeIf(biome -> !biomesAllowed.contains(biome)));
 
-        Optional<BiomeEventInstance> instance = initEventDuration(biomeEvent, levels, biomes, durations);
-        instance.ifPresent(data::add);
-        instance.ifPresent(ins->{
-            ins.getBiomeEvent().addActive(ins);
-        });
+            BiomeEventInstance instance = initEventDuration(biomeEvent, levelBiomes, durations);
+            data.add(instance);
+        }
+        catch (StageStateException | InvalidCreateException _){}
+
+
     }
 
-    public void endInstance(BiomeEventInstance instance){
 
-        if (instance == null) return;
+    public boolean end(BiomeEventInstance instance){
 
-        data.remove(instance);
-        instance.getBiomeEvent().removeActive(instance);
+        if (instance == null) return false;
+
+        return data.remove(instance);
 
         // TODO Broadcast
-    }
-
-    protected IBiomeEventPorts.ServerBiomeEventsData getData(){
-        return data;
     }
 
     public Set<BiomeEventInstance> getServerActiveInstances(){
@@ -92,7 +88,7 @@ public class ServerBiomeEventManager {
     }
 
 
-    public Set<BiomeEventInstance> getTimeoutInstances(long serverTime){
+    public Set<BiomeEventInstance> timeoutInstances(long serverTime){
         Set<BiomeEventInstance> serverBiomeEvents = data.getData();
         Set<BiomeEventInstance> timeoutInstances = new ObjectOpenHashSet<>();
         Set<BiomeEventInstance> removedInstances = new ObjectOpenHashSet<>();
@@ -103,7 +99,7 @@ public class ServerBiomeEventManager {
         }
 
         for(BiomeEventInstance instance : timeoutInstances){
-            if(data.remove(instance)){
+            if(end(instance)){
                 removedInstances.add(instance);
             };
         }
@@ -111,11 +107,18 @@ public class ServerBiomeEventManager {
         return removedInstances;
     }
 
-    public void reformActiveStates(){
-        for(BiomeEventInstance instance : data.getData()){
-            instance.getBiomeEvent().addActive(instance);
+    public boolean isActiveBiomeEvent(BiomeEvent biomeEvent, ModResourceKey.Level level, ModResourceKey.Biome biome){
+        Set<BiomeEventInstance> matched_instances = getServerActiveInstances().stream()
+                .filter(instance -> instance.isBiomeEvent(biomeEvent)).collect(Collectors.toSet());
+        for (BiomeEventInstance instance: matched_instances){
+            Map<ModResourceKey.Level, Set<ModResourceKey.Biome>> levelBiomes = instance.getLevelBiomes();
+            if (levelBiomes.isEmpty()) return true;
+            return levelBiomes.containsKey(level) && (levelBiomes.get(level).contains(biome) || levelBiomes.get(level).isEmpty());
         }
+        return false;
     }
+
+
 
 
     private static void broadcast(BiomeEvent biomeEvent, int message){
