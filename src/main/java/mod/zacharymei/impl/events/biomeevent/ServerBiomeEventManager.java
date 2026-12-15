@@ -6,11 +6,11 @@ import mod.zacharymei.lifecycle.biomeevent.StageBiomeEvent;
 import mod.zacharymei.port.VanillaPorts;
 import mod.zacharymei.port.ModResourceKey;
 import mod.zacharymei.port.biomeevent.IBiomeEventPorts;
+import org.jspecify.annotations.NonNull;
 
+import java.util.EnumMap;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 public class ServerBiomeEventManager {
 
@@ -60,17 +60,37 @@ public class ServerBiomeEventManager {
     public void start(BiomeEvent biomeEvent, Map<ModResourceKey.Level, Set<ModResourceKey.Biome>> levelBiomes, int durations){
 
         try {
-            Set<ModResourceKey.Level> levelsAllowed = StageBiomeEvent.getRule().getLevelsAllowed(biomeEvent);
-            Set<ModResourceKey.Biome> biomesAllowed = StageBiomeEvent.getRule().getBiomesAllowed(biomeEvent);
-            levelBiomes.keySet().removeIf(level -> !levelsAllowed.contains(level));
-            levelBiomes.values().forEach(biomes -> biomes.removeIf(biome -> !biomesAllowed.contains(biome)));
+            Set<ModResourceKey.Level> levelsAllowed = StageBiomeEvent.getRule().getLevelsAllowedCopy(biomeEvent);
+            Set<ModResourceKey.Biome> biomesAllowed = StageBiomeEvent.getRule().getBiomesAllowedCopy(biomeEvent);
 
-            BiomeEventInstance instance = initEventDuration(biomeEvent, levelBiomes, durations);
+            Map<ModResourceKey.Level, Set<ModResourceKey.Biome>> filteredLevelBiomes = createFilteredLevelBiomes(levelBiomes, levelsAllowed, biomesAllowed);
+
+            if(filteredLevelBiomes.isEmpty() && !levelBiomes.isEmpty()){
+                throw new InvalidCreateException("Levels or Biomes not allowed");
+            }
+
+            BiomeEventInstance instance = initEventDuration(biomeEvent, filteredLevelBiomes, durations);
             data.add(instance);
         }
         catch (StageStateException | InvalidCreateException _){}
 
 
+    }
+
+    private static @NonNull Map<ModResourceKey.Level, Set<ModResourceKey.Biome>> createFilteredLevelBiomes(Map<ModResourceKey.Level, Set<ModResourceKey.Biome>> levelBiomes, Set<ModResourceKey.Level> levelsAllowed, Set<ModResourceKey.Biome> biomesAllowed) {
+        Map<ModResourceKey.Level, Set<ModResourceKey.Biome>> filteredLevelBiomes = new Object2ObjectArrayMap<>();
+        for (Map.Entry<ModResourceKey.Level, Set<ModResourceKey.Biome>> entry : levelBiomes.entrySet()) {
+            if (levelsAllowed.contains(entry.getKey())){
+                Set<ModResourceKey.Biome> filteredBiomes = new ObjectOpenHashSet<>();
+                for (ModResourceKey.Biome b : entry.getValue()){
+                    if (biomesAllowed.contains(b)){
+                        filteredBiomes.add(b);
+                    }
+                }
+                if (!filteredBiomes.isEmpty()) filteredLevelBiomes.put(entry.getKey(), filteredBiomes);
+            }
+        }
+        return filteredLevelBiomes;
     }
 
 
@@ -108,12 +128,14 @@ public class ServerBiomeEventManager {
     }
 
     public boolean isActiveBiomeEvent(BiomeEvent biomeEvent, ModResourceKey.Level level, ModResourceKey.Biome biome){
-        Set<BiomeEventInstance> matched_instances = getServerActiveInstances().stream()
-                .filter(instance -> instance.isBiomeEvent(biomeEvent)).collect(Collectors.toSet());
-        for (BiomeEventInstance instance: matched_instances){
+        for (BiomeEventInstance instance : getServerActiveInstances()){
+            if (!instance.isBiomeEvent(biomeEvent)) continue;
+
             Map<ModResourceKey.Level, Set<ModResourceKey.Biome>> levelBiomes = instance.getLevelBiomes();
             if (levelBiomes.isEmpty()) return true;
-            return levelBiomes.containsKey(level) && (levelBiomes.get(level).contains(biome) || levelBiomes.get(level).isEmpty());
+
+            Set<ModResourceKey.Biome> biomes = levelBiomes.get(level);
+            if (biomes != null && (biomes.isEmpty() || biomes.contains(biome))) return true;
         }
         return false;
     }

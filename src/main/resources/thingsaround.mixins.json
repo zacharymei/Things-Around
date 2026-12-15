@@ -5,10 +5,13 @@
   "mixins": [
     "AbstractFurnaceBlockEntityAccessor",
     "AbstractFurnaceBlockEntityMixin",
+    "BowItemMixin",
     "CropBlockMixin",
     "ExampleMixin",
     "ItemEnchantmentsMixin",
     "ItemStackMixin",
+    "LivingEntityMixin",
+    "ProjectileMixin",
     "ServerLevelMixin"
   ],
   "injectors": {

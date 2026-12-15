@@ -11,9 +11,6 @@ public abstract class BiomeEvent {
 
     public final int DEFAULT_DURATION = 20000;
 
-//    protected final Set<ModResourceKey.Level> LEVELS_ALLOWED = ObjectSets.unmodifiable(new ObjectOpenHashSet<>());
-//    protected final Set<ModResourceKey.Biome> BIOMES_ALLOWED = ObjectSets.unmodifiable(new ObjectOpenHashSet<>());
-
     public final String MOD_ID;
 
     protected BiomeEvent(String MOD_ID) {
@@ -32,10 +29,6 @@ public abstract class BiomeEvent {
     public final String getID(){
         return String.join(".", MOD_ID, getName());
     }
-
-    public abstract boolean isLevelAllowed(ModResourceKey.Level level);
-
-    public abstract boolean isBiomeAllowed(ModResourceKey.Biome biome);
 
 
     @Override
